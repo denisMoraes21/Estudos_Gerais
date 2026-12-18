@@ -1,0 +1,47 @@
+/*  Avaliacao Parcial 01- Logica de Programacao 
+* Projeto: Alarme de Segurança 
+* Aluno: Sandoval do Nascimento Morais Filho
+* Turma: Automacao Industrial 
+* Data: 05/10/2026  
+
+* Objetivo: 
+
+* Em resumo, é um programa de lógica condicional que simula o comportamento 
+de um sistema de alarme — útil para testar sensores ou inserir lógica de controle em ambientes automatizados 
+de segurança diminuindo custos . */
+
+#include <stdio.h> // Biblioteca padrão para entrada e saída de dados
+#include <windows.h> // Permite configurar o terminal do Windows para exibir caracteres especiais corretamente
+
+int main() {
+    SetConsoleOutputCP(CP_UTF8); // Configura a saída do console para UTF-8 (PERMITE EXIBIR ACENTOS CORRETAMENTE)
+    SetConsoleCP(CP_UTF8); // Configura a entrada do console para UTF-8 (PERMITE DIGITAR CARACTERES ESPECIAIS)
+
+    int portaAberta, presenca, manutencao; // Declara uma variável do tipo inteiro
+    int alarme;
+
+    printf("Porta aberta? (1=Sim, 0=Não): ");  // Exibe informações na tela
+    scanf("%d", &portaAberta); // Recebe dados digitados pelo usuário
+
+    printf("Presença detectada? (1=Sim, 0=Não): ");  //
+    scanf("%d", &presenca);
+
+    printf("Modo manutenção ativo? (1=Sim, 0=Não): ");
+    scanf("%d", &manutencao);
+
+    // Lógica do alarme
+    if (manutencao == 1) { // Verifica se o modo de manutenção está ativado
+        alarme = 0; // Desativado o alarme durante a manutenção
+    } else if (portaAberta == 1 && presenca == 1) { // Verifica se a porta está aberta e há presença detectada
+        alarme = 1; // Ativa o alarme quando há presença com a porta aberta 
+    } else { // Caso nenhuma das condições anteriores seja atendida 
+        alarme = 0; // Mantém o ambiente seguro
+    }
+
+    if (alarme == 1) // Verifica o estado final do alarme
+        printf("Alarme ativado!\n"); // Exibe mensagem quando o alarme está ativo (1)
+    else
+        printf("Ambiente seguro.\n"); // Exibe mensagem quando o alarme está desativado (0)
+
+    return 0;
+}

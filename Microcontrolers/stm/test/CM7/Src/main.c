@@ -59,6 +59,14 @@
 #endif
 #endif /* DUAL_CORE_BOOT_SYNC_SEQUENCE */
 
+/* Synthetic telemetry limits; SOC uses a linear demo model, not a battery curve. */
+#define SIM_CELL_MIN_V 3.0
+#define SIM_CELL_MAX_V 4.2
+#define SIM_CURRENT_MIN_A (-5.0)
+#define SIM_CURRENT_MAX_A 5.0
+#define SIM_SOH_MIN_PERCENT 50.0
+#define SIM_SOH_MAX_PERCENT 100.0
+
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -108,6 +116,24 @@ void StartTask1(void *argument);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+
+/* Keep a private fallback generator if the hardware RNG is busy/unavailable. */
+static double simulation_random(double minimum, double maximum) {
+    static uint32_t state;
+    uint32_t value;
+    if (HAL_RNG_GenerateRandomNumber(&hrng, &value) == HAL_OK) {
+        state = value;
+    } else {
+        if (state == 0U) {
+            state = HAL_GetTick() ^ 0xA5366B4DU;
+        }
+        state = state * 1664525U + 1013904223U;
+        value = state;
+    }
+    /* Quantize samples to the same two decimal places sent in JSON. */
+    uint32_t steps = (uint32_t)((maximum - minimum) * 100.0 + 0.5);
+    return minimum + (double)(value % (steps + 1U)) / 100.0;
+}
 
 void StartTask1(void *argument) {
     for (;;) {
@@ -740,35 +766,26 @@ void StartDefaultTask(void *argument) {
 
     f_subscribe_topics(f_bms_subscribe_done);
 
-    /* bms/<bms_id>/cell/<cell_id>/telemetry */
-    for (size_t i = 0; i < CELL_COUNT && mqtt_result == APP_MQTT_OK; ++i) {
-        char *topic = v_publish_topics[MQTT_PUB_CELL_TELEMETRY_FIRST + i];
-        mqtt_result = f_mqtt_service_publishf(
-            topic, f_bms_publish_done, topic,
-            "{\"bms_id\":\"%s\",\"cell_id\":\"%s\","
-            "\"cell_name\":\"BYD_CELL_FIRST\",\"voltage_v\":4.19,"
-            "\"current_a\":-0.1,\"soh_percent\":52.69,"
-            "\"soc_percent\":100.0,\"status\":\"active\"}",
-            BMS_ID, v_cell_id_list[i]);
-    }
-
     /* bms/<bms_id>/cell/<cell_id>/status */
     for (size_t i = 0; i < CELL_COUNT && mqtt_result == APP_MQTT_OK; ++i) {
-        char *topic = v_publish_topics[MQTT_PUB_CELL_TELEMETRY_FIRST + CELL_COUNT + CELL_COUNT / 2U + i];
-        mqtt_result = f_mqtt_service_publishf(
-            topic, f_bms_publish_done, topic,
-            "{\"bms_id\":\"%s\",\"cell_id\":\"%s\","
-            "\"connected\":true,"
-            "\"charging\":true,"
-            "\"on_error\":false,"
-            "\"on_alarm\":true,"
-            "\"alarm\":\"warning: message\"}",
-            BMS_ID, v_cell_id_list[i]);
+        char *topic = v_publish_topics[MQTT_PUB_CELL_TELEMETRY_FIRST +
+                                       CELL_COUNT + CELL_COUNT / 2U + i];
+        mqtt_result =
+            f_mqtt_service_publishf(topic, f_bms_publish_done, topic,
+                                    "{\"bms_id\":\"%s\",\"cell_id\":\"%s\","
+                                    "\"connected\":true,"
+                                    "\"charging\":true,"
+                                    "\"on_error\":false,"
+                                    "\"on_alarm\":true,"
+                                    "\"alarm\":\"warning: message\"}",
+                                    BMS_ID, v_cell_id_list[i]);
     }
 
     /* bms/<bms_id>/cell/<cell_id>/event */
     for (size_t i = 0; i < CELL_COUNT && mqtt_result == APP_MQTT_OK; ++i) {
-        char *topic = v_publish_topics[MQTT_PUB_CELL_TELEMETRY_FIRST + CELL_COUNT + CELL_COUNT / 2U + CELL_COUNT + i];
+        char *topic =
+            v_publish_topics[MQTT_PUB_CELL_TELEMETRY_FIRST + CELL_COUNT +
+                             CELL_COUNT / 2U + CELL_COUNT + i];
         mqtt_result = f_mqtt_service_publishf(
             topic, f_bms_publish_done, topic,
             "{\"bms_id\":\"%s\",\"cell_id\":\"%s\","
@@ -779,35 +796,7 @@ void StartDefaultTask(void *argument) {
             "\"date\":\"2026-08-26 20:04:24\"}",
             BMS_ID, v_cell_id_list[i], i + 1);
     }
-
-    /* bms/<bms_id>/telemetry */
     char *topic = v_publish_topics[MQTT_PUB_BMS_TELEMETRY_INDEX];
-    mqtt_result = f_mqtt_service_publishf(
-        topic, f_bms_publish_done, topic,
-        "{\"bms_id\":\"%s\","
-        "\"battery_specifications\":{\"chemistry\":\"lpf\","
-        "\"nominal_voltage_v\":5.0,"
-        "\"nominal_capacity_ah\":3.7625,"
-        "\"nominal_energy_wh\":1280,"
-        "\"max_charging_voltage_v\":5.0,"
-        "\"min_charging_voltage_v\":5.0,"
-        "\"max_charging_current_a\":5.0,"
-        "\"min_charging_current_a\":5.0,"
-        "\"countinuous_charging_current_a\":5.0,"
-        "\"peak_charging_current_a\":6.0,"
-        "\"peak_discharging_current_a\":6.0,"
-        "\"max_power_kw\":5.0,"
-        "\"internal_resistence_ohm\":6.0},"
-        "\"battery_configuration\":{\"number_of_cells\":%u,"
-        "\"cell_nominal_voltage_avg_v\":5.0,"
-        "\"cell_nominal_capacity_avg_ah\":5.0,"
-        "\"max_cell_voltage_avg_v\":5.0,"
-        "\"min_cell_voltage_avg_v\":5.0,"
-        "\"avg_cell_voltage_avg_v\":5.0,"
-        "\"cell_voltage_difference_avg_v\":5.0},"
-        "\"battery_status\":{\"soc\":57.567,"
-        "\"soh\":89.0}}",
-        BMS_ID, (unsigned int)CELL_COUNT);
 
     /* bms/<bms_id> */
     mqtt_result = f_mqtt_service_publishf(
@@ -843,10 +832,12 @@ void StartDefaultTask(void *argument) {
         BMS_ID, v_temp_id_list[0]);
 
     /* bms/<bms_id>/temp/<temp_id> */
-    for (size_t i = 0; i < (CELL_COUNT / 2U) && mqtt_result == APP_MQTT_OK; ++i) {
+    for (size_t i = 0; i < (CELL_COUNT / 2U) && mqtt_result == APP_MQTT_OK;
+         ++i) {
         char temp_id_str[16];
         snprintf(temp_id_str, sizeof(temp_id_str), "Temp %03zu", i + 1);
-        char *temp_topic = v_publish_topics[MQTT_PUB_CELL_TELEMETRY_FIRST + CELL_COUNT + i];
+        char *temp_topic =
+            v_publish_topics[MQTT_PUB_CELL_TELEMETRY_FIRST + CELL_COUNT + i];
         mqtt_result = f_mqtt_service_publishf(
             temp_topic, f_bms_publish_done, temp_topic,
             "{\"bms_id\":\"%s\","
@@ -874,6 +865,71 @@ void StartDefaultTask(void *argument) {
     /* USER CODE END 5 */
     while (1) {
         osDelay(2000);
+        double voltage_sum = 0.0;
+        double voltage_min = SIM_CELL_MAX_V;
+        double voltage_max = SIM_CELL_MIN_V;
+        double soc_sum = 0.0;
+        double soh_sum = 0.0;
+        size_t sample_count = 0U;
+        /* bms/<bms_id>/cell/<cell_id>/telemetry */
+        for (size_t i = 0; i < CELL_COUNT && mqtt_result == APP_MQTT_OK; ++i) {
+            const double voltage = simulation_random(SIM_CELL_MIN_V, SIM_CELL_MAX_V);
+            const double current = simulation_random(SIM_CURRENT_MIN_A, SIM_CURRENT_MAX_A);
+            const double soh = simulation_random(SIM_SOH_MIN_PERCENT, SIM_SOH_MAX_PERCENT);
+            const double raw_soc = 100.0 * (voltage - SIM_CELL_MIN_V) /
+                                   (SIM_CELL_MAX_V - SIM_CELL_MIN_V);
+            const double soc = (double)(uint32_t)(raw_soc * 100.0 + 0.5) / 100.0;
+            voltage_sum += voltage;
+            soc_sum += soc;
+            soh_sum += soh;
+            if (voltage < voltage_min) voltage_min = voltage;
+            if (voltage > voltage_max) voltage_max = voltage;
+            ++sample_count;
+            char *topic = v_publish_topics[MQTT_PUB_CELL_TELEMETRY_FIRST + i];
+            mqtt_result = f_mqtt_service_publishf(
+                topic, f_bms_publish_done, topic,
+                "{\"bms_id\":\"%s\",\"cell_id\":\"%s\","
+                "\"cell_name\":\"BYD_CELL_FIRST\",\"voltage_v\":%.2f,"
+                "\"current_a\":%.2f,\"soh_percent\":%.2f,"
+                "\"soc_percent\":%.2f,\"status\":\"active\"}",
+                BMS_ID, v_cell_id_list[i], voltage, current, soh, soc);
+        }
+        /* Publish aggregates only when every cell in this batch was accepted. */
+        if (mqtt_result != APP_MQTT_OK || sample_count == 0U ||
+            sample_count != CELL_COUNT) {
+            continue;
+        }
+        /* bms/<bms_id>/telemetry */
+        char *topic = v_publish_topics[MQTT_PUB_BMS_TELEMETRY_INDEX];
+        mqtt_result = f_mqtt_service_publishf(
+            topic, f_bms_publish_done, topic,
+            "{\"bms_id\":\"%s\","
+            "\"battery_specifications\":{\"chemistry\":\"lpf\","
+            "\"nominal_voltage_v\":5.0,"
+            "\"nominal_capacity_ah\":3.7625,"
+            "\"nominal_energy_wh\":1280,"
+            "\"max_charging_voltage_v\":5.0,"
+            "\"min_charging_voltage_v\":5.0,"
+            "\"max_charging_current_a\":5.0,"
+            "\"min_charging_current_a\":5.0,"
+            "\"countinuous_charging_current_a\":5.0,"
+            "\"peak_charging_current_a\":6.0,"
+            "\"peak_discharging_current_a\":6.0,"
+            "\"max_power_kw\":5.0,"
+            "\"internal_resistence_ohm\":6.0},"
+            "\"battery_configuration\":{\"number_of_cells\":%u,"
+            "\"cell_nominal_voltage_avg_v\":5.0,"
+            "\"cell_nominal_capacity_avg_ah\":5.0,"
+            "\"max_cell_voltage_avg_v\":%.2f,"
+            "\"min_cell_voltage_avg_v\":%.2f,"
+            "\"avg_cell_voltage_avg_v\":%.2f,"
+            "\"cell_voltage_difference_avg_v\":%.2f},"
+            "\"battery_status\":{\"soc\":%.2f,"
+            "\"soh\":%.2f}}",
+            BMS_ID, (unsigned int)CELL_COUNT,
+            voltage_max, voltage_min, voltage_sum / (double)sample_count,
+            voltage_max - voltage_min, soc_sum / (double)sample_count,
+            soh_sum / (double)sample_count);
     }
 }
 

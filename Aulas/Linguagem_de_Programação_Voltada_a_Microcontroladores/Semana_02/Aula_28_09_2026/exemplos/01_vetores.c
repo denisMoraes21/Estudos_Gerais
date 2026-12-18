@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include "vetores.h"
 
 int main(void) {
     int leituras[5] = {26, 28, 30, 32, 34};
@@ -7,20 +8,14 @@ int main(void) {
     int maximo = leituras[0];
     int alvo = 30;
     int encontrado = -1;
+    int tamanho_do_vetor = sizeof(leituras) / sizeof(leituras[0]);
 
-    for (int i = 0; i < 5; i++) {
-        printf("Sensor[%d] = %d C\n", i, leituras[i]);
-        soma += leituras[i];
-        if (leituras[i] < minimo) {
-            minimo = leituras[i];
-        }
-        if (leituras[i] > maximo) {
-            maximo = leituras[i];
-        }
-    }
-    double media = (double)soma / 5;
-    printf("Soma: %d; media: %.1f C\n", soma, media);
-    printf("Minimo: %d; maximo: %d\n", minimo, maximo);
+    int *resultados = avaliar_leituras(leituras, tamanho_do_vetor);
+    soma = resultados[0];
+    minimo = resultados[1];
+    maximo = resultados[2];
+
+    double media = media_calc(soma, tamanho_do_vetor);
 
     /* A busca pode parar; a soma anterior precisava visitar tudo. */
     for (int i = 0; i < 5; i++) {
